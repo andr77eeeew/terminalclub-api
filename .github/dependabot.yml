@@ -8,5 +8,5 @@ updates:
     directory: /
     schedule:
       interval: weekly
-      ignore:
-        - dependency-name: "ghcr.io/astral-sh/uv"
+    ignore:
+      - dependency-name: "ghcr.io/astral-sh/uv"
