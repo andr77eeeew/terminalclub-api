@@ -78,6 +78,16 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Compare python version
+        run: |
+          PYTHON_VER_DOCKER=$(docker run --rm --entrypoint python terminalclub:ci -c "import sys; print('%s.%s' % sys.version_info[:2])")
+          PYTHON_VER_PROJ=$(cat .python-version)
+          echo "expected: $PYTHON_VER_PROJ, actual: $PYTHON_VER_DOCKER"
+          if [ "$PYTHON_VER_DOCKER" != "$PYTHON_VER_PROJ" ]; then
+            echo "Python versions do not match"
+            exit 1
+          fi
+
       - name: Verify container user is not root
         run: |
           USER_ID=$(docker run --rm --entrypoint id terminalclub:ci -u)
