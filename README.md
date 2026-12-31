@@ -32,9 +32,11 @@ uv self update 0.13.6
 
 Settings are read from environment variables with the `TERMINALCLUB_` prefix or from a `.env` file in the current working directory (run commands from the project root). See `.env.example`.
 
-| Variable                    | Description                                             | Default |
-| --------------------------- | ------------------------------------------------------- | ------- |
-| `TERMINALCLUB_DOCS_ENABLED` | Serve API docs at `/docs`, `/redoc` and `/openapi.json` | `false` |
+| Variable                    | Description                                             | Default   |
+| --------------------------- | ------------------------------------------------------- | --------- |
+| `TERMINALCLUB_DOCS_ENABLED` | Serve API docs at `/docs`, `/redoc` and `/openapi.json` | `false`   |
+| `TERMINALCLUB_LOG_LEVEL`    | Pick a log level                                        | `INFO`    |
+| `TERMINALCLUB_LOG_FORMAT`   | Pick between `json` and `console` format for logging    | `console` |
 
 ## Development
 
