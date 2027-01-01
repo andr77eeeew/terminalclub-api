@@ -3,8 +3,9 @@ import uuid
 
 import structlog
 from starlette.datastructures import MutableHeaders
-from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from terminalclub_api.core.errors import problem_response
 
 logger: structlog.stdlib.BoundLogger = structlog.stdlib.get_logger(__name__)
 
@@ -49,7 +50,11 @@ class RequestLoggingMiddleware:
                 duration_ms=duration_ms,
             )
             if not response_started:
-                response = PlainTextResponse("Internal Server Error", status_code=500)
+                response = problem_response(
+                    status_code=500,
+                    detail="Internal Server Error",
+                    request_id=request_id,
+                )
                 await response(scope, receive, send_wrapper)
             else:
                 raise
