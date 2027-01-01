@@ -38,6 +38,22 @@ Settings are read from environment variables with the `TERMINALCLUB_` prefix or 
 | `TERMINALCLUB_LOG_LEVEL`    | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) | `INFO`  |
 | `TERMINALCLUB_LOG_FORMAT`   | Log output format (`json` or `console`)                         | `json`  |
 
+## Error Responses
+
+All error responses (`400`, `404`, `405`, `422`, `500`, and `HTTPException`) follow [RFC 9457 (Problem Details)](https://www.rfc-editor.org/rfc/rfc9457.html) with `Content-Type: application/problem+json` and an extra `request_id` field matching the `X-Request-ID` header:
+
+```json
+{
+    "type": "about:blank",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "Not Found",
+    "request_id": "7702bfc8d2f344f583d66a764b06e424"
+}
+```
+
+Malformed JSON in the request body returns `400 Bad Request`. Validation errors (`422`) also include an `errors` list with `field` and `message` entries (without echoing raw input values). Unhandled `500` errors never expose tracebacks or exception details.
+
 ## Development
 
 Install dependencies:
