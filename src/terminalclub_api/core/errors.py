@@ -1,5 +1,5 @@
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 from typing import Any
 
@@ -74,7 +74,7 @@ async def validation_exception_handler(
         raise exc
 
     raw_errors = exc.errors()
-    if any(err.get("type") == "json_invalid" for err in raw_errors):
+    if _is_malformed_json_body(exc, raw_errors):
         return problem_response(
             status_code=400, detail="Malformed JSON in request body"
         )
@@ -187,3 +187,26 @@ def _is_schema_referenced(schema: dict[str, Any], name: str) -> bool:
         elif _walk(value):
             return True
     return False
+
+
+def _is_malformed_json_body(
+    exc: RequestValidationError,
+    raw_errors: Sequence[Any],
+) -> bool:
+    if len(raw_errors) != 1:
+        return False
+    err = raw_errors[0]
+    if not isinstance(err, Mapping):
+        return False
+    loc = err.get("loc")
+    return (
+        err.get("type") == "json_invalid"
+        and err.get("msg") == "JSON decode error"
+        and err.get("input") == {}
+        and "url" not in err
+        and isinstance(loc, tuple)
+        and len(loc) == 2
+        and loc[0] == "body"
+        and isinstance(loc[1], int)
+        and isinstance(exc.body, str)
+    )

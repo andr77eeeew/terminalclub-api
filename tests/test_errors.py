@@ -1,8 +1,10 @@
+from typing import Any
+
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from helpers import parse_logs
-from pydantic import BaseModel
+from pydantic import BaseModel, Json
 
 from terminalclub_api.core.settings import Settings
 from terminalclub_api.main import create_app
@@ -299,3 +301,72 @@ def test_422_multiple_validation_errors(
     assert len(body["errors"]) == 2
     assert {err["field"] for err in body["errors"]} == {"body.age", "body.count"}
     assert all(err["message"] for err in body["errors"])
+
+
+def test_422_invalid_json_query_param(capsys: pytest.CaptureFixture[str]) -> None:
+    app = create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    @app.get("/search")
+    def search(f: Json[Any]) -> dict[str, Any]:
+        return {"f": f}
+
+    with TestClient(app) as client:
+        response = client.get("/search?f={bad")
+
+    logs = parse_logs(capsys.readouterr().out)
+    body = response.json()
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/problem+json"
+    assert body["status"] == 422
+    assert len(body["errors"]) == 1
+    assert body["errors"][0]["field"] == "query.f"
+    assert body["errors"][0]["message"]
+    assert "{bad" not in response.text
+    assert len(logs) == 1
+    assert logs[0]["request_id"] == body["request_id"]
+
+
+def test_422_invalid_json_body_field_with_other_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    class Payload(BaseModel):
+        settings: Json[Any]
+        age: int
+
+    @app.post("/settings")
+    def update_settings(payload: Payload) -> dict[str, Any]:
+        return {"age": payload.age}
+
+    with TestClient(app) as client:
+        response = client.post("/settings", json={"settings": "{bad", "age": "x"})
+
+    body = response.json()
+
+    assert response.status_code == 422
+    assert len(body["errors"]) == 2
+    assert {err["field"] for err in body["errors"]} == {
+        "body.settings",
+        "body.age",
+    }
+    assert "{bad" not in response.text
+
+
+def test_422_invalid_json_in_list_body(capsys: pytest.CaptureFixture[str]) -> None:
+    app = create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    @app.post("/batch")
+    def batch(items: list[Json[Any]]) -> dict[str, int]:
+        return {"count": len(items)}
+
+    with TestClient(app) as client:
+        response = client.post("/batch", json=["{bad"])
+
+    body = response.json()
+
+    assert response.status_code == 422
+    assert len(body["errors"]) == 1
+    assert body["errors"][0]["field"] == "body.0"
+    assert "{bad" not in response.text
