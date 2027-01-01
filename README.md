@@ -40,7 +40,7 @@ Settings are read from environment variables with the `TERMINALCLUB_` prefix or 
 
 ## Universal error format in responses
 
-All error responses (`404`, `405`, `422`, `500`, and `HTTPException`) follow[RFC 9457 (Problem Detail)](https://www.rfc-editor.org/rfc/rfc9457.html) with `Content-Type: application/problem+json` and an extra `request_id` field matching the `X-Request-ID` header:
+All error responses (`404`, `405`, `422`, `500`, and `HTTPException`) follow [RFC 9457 (Problem Details)](https://www.rfc-editor.org/rfc/rfc9457.html) with `Content-Type: application/problem+json` and an extra `request_id` field matching the `X-Request-ID` header:
 
 ```json
 {
@@ -52,7 +52,7 @@ All error responses (`404`, `405`, `422`, `500`, and `HTTPException`) follow[RFC
 }
 ```
 
-Validation errors (`422`, including malformed JSON) also include an `errors` list with `field` and `message` etires (without echoing raw input values). Unhandlel `500` errors never expose tracebacks or exception details.
+Malformed JSON return `400 Bad Reqeust`. Validation errors (`422`) also include an `errors` list with `field`and 'message' entires (without echoing raw input values). Unhandled `500` errors never expose tracebacks or exception details
 
 ## Development
 

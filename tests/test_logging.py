@@ -1,19 +1,15 @@
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Any
 
 import pytest
 import structlog
 from fastapi.responses import Response, StreamingResponse
 from fastapi.testclient import TestClient
+from helpers import parse_logs
 
 from terminalclub_api.core.settings import Settings
 from terminalclub_api.main import create_app
-
-
-def parse_logs(output: str) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in output.splitlines() if line.strip()]
 
 
 def test_request_logs_basic_fields(capsys: pytest.CaptureFixture[str]) -> None:

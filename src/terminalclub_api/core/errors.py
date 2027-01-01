@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any
@@ -5,10 +6,11 @@ from typing import Any
 import structlog
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from fastapi.utils import is_body_allowed_for_status_code
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 PROBLEM_JSON_MEDIA_TYPE = "application/problem+json"
 
@@ -47,10 +49,16 @@ def problem_response(
     )
 
 
-async def http_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+async def http_exception_handler(_request: Request, exc: Exception) -> Response:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
-    detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+    if not is_body_allowed_for_status_code(exc.status_code):
+        return Response(status_code=exc.status_code, headers=exc.headers)
+    detail = (
+        exc.detail
+        if isinstance(exc.detail, str)
+        else json.dumps(exc.detail, ensure_ascii=False, default=str)
+    )
     return problem_response(
         status_code=exc.status_code,
         detail=detail,
@@ -64,17 +72,27 @@ async def validation_exception_handler(
 ) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         raise exc
-    errors = [
-        {
-            "field": ".".join(str(part) for part in err.get("loc", ())),
-            "message": str(err.get("msg", "")),
-        }
-        for err in exc.errors()
-    ]
-    return problem_response(
-        status_code=422,
-        detail="Request validation failed",
-        extra={"errors": errors},
+
+    raw_errors = exc.errors()
+    if any(err.get("type") == "json_invalid" for err in raw_errors):
+        return problem_response(
+            status_code=400, detail="Malformed JSON in request body"
+        )
+    payload = ValidationProblemDetails(
+        title=HTTPStatus(422).phrase,
+        request_id=_get_request_id(),
+        errors=[
+            ValidationErrorItem(
+                field=".".join(str(part) for part in err.get("loc", ())),
+                message=str(err.get("msg", "")),
+            )
+            for err in raw_errors
+        ],
+    )
+    return JSONResponse(
+        status_code=payload.status,
+        content=payload.model_dump(),
+        media_type=PROBLEM_JSON_MEDIA_TYPE,
     )
 
 
@@ -134,10 +152,38 @@ def _customize_openapi(app: FastAPI) -> None:
             defs = validation_schema.pop("$defs", {})
             schemas.update(defs)
             schemas["ValidationProblemDetails"] = validation_schema
-            schemas.pop("HTTPValidationError", None)
-            schemas.pop("ValidationError", None)
+            for unused in ("HTTPValidationError", "ValidationError"):
+                if not _is_schema_referenced(schema, unused):
+                    schemas.pop(unused, None)
 
         app.openapi_schema = schema
         return schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
+
+
+def _is_schema_referenced(schema: dict[str, Any], name: str) -> bool:
+    target = f"#/components/schemas/{name}"
+
+    def _walk(node: Any) -> bool:
+        if isinstance(node, dict):
+            if node.get("$ref") == target:
+                return True
+            return any(_walk(v) for v in node.values())
+        if isinstance(node, list):
+            return any(_walk(item) for item in node)
+        return False
+
+    for key, value in schema.items():
+        if key == "components" and isinstance(value, dict):
+            schemas = value.get("schemas", {})
+            if isinstance(schemas, dict):
+                other_schemas = {k: v for k, v in schemas.items() if k != name}
+                if _walk(other_schemas):
+                    return True
+            other_components = {k: v for k, v in value.items() if k != "schemas"}
+            if _walk(other_components):
+                return True
+        elif _walk(value):
+            return True
+    return False
