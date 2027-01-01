@@ -45,7 +45,7 @@ class RequestLoggingMiddleware:
                 "request_failed",
                 method=method,
                 path=path,
-                status_code=500,
+                status_code=status_code,
                 duration_ms=duration_ms,
             )
             if not response_started:
@@ -58,28 +58,17 @@ class RequestLoggingMiddleware:
                 return
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
             if status_code >= 500:
-                logger.error(
-                    "request_completed",
-                    method=method,
-                    path=path,
-                    status_code=status_code,
-                    duration_ms=duration_ms,
-                )
+                log_method = logger.error
             elif status_code >= 400:
-                logger.warning(
-                    "request_completed",
-                    method=method,
-                    path=path,
-                    status_code=status_code,
-                    duration_ms=duration_ms,
-                )
+                log_method = logger.warning
             else:
-                logger.info(
-                    "request_completed",
-                    method=method,
-                    path=path,
-                    status_code=status_code,
-                    duration_ms=duration_ms,
-                )
+                log_method = logger.info
+            log_method(
+                "request_completed",
+                method=method,
+                path=path,
+                status_code=status_code,
+                duration_ms=duration_ms,
+            )
         finally:
             structlog.contextvars.clear_contextvars()

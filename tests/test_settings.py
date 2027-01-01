@@ -42,7 +42,7 @@ def test_log_level_info_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("log_level", ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
-def test_valiв_log_level_values_from_env(
+def test_valid_log_level_values_from_env(
     monkeypatch: pytest.MonkeyPatch,
     log_level: str,
 ) -> None:

@@ -1,8 +1,11 @@
 import json
+import logging
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
 import structlog
+from fastapi.responses import Response, StreamingResponse
 from fastapi.testclient import TestClient
 
 from terminalclub_api.core.settings import Settings
@@ -208,3 +211,60 @@ def test_log_format_console(capsys: pytest.CaptureFixture[str]) -> None:
     assert "request_completed" in line
     assert "/ping" in line
     assert response.headers["X-Request-ID"] in line
+
+
+def test_response_error_after_stream_started(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    @app.get("/stream-boom")
+    async def stream_boom() -> StreamingResponse:
+        async def body() -> AsyncIterator[bytes]:
+            yield b"part-1"
+            raise RuntimeError("stream boom")
+
+        return StreamingResponse(body(), status_code=200)
+
+    with TestClient(app) as client, pytest.raises(RuntimeError, match="stream boom"):
+        client.get("/stream-boom")
+
+    logs = parse_logs(capsys.readouterr().out)
+    assert len(logs) == 1
+
+    log = logs[0]
+    assert log["status_code"] == 200
+    assert log["level"] == "error"
+    assert log["event"] == "request_failed"
+    assert "RuntimeError: stream boom" in log["exception"]
+
+
+def test_uvicorn_logs_json_and_access_silenced(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    logging.getLogger("uvicorn.error").info("server started")
+    logging.getLogger("uvicorn.access").info('127.0.0.1 -"GET /ping HTTP/1.1" 200')
+
+    logs = parse_logs(capsys.readouterr().out)
+    assert len(logs) == 1
+    assert logs[0]["logger"] == "uvicorn.error"
+    assert logs[0]["event"] == "server started"
+
+
+def test_5xx_response_logged_as_error(capsys: pytest.CaptureFixture[str]) -> None:
+    app = create_app(settings=Settings(log_format="json", log_level="INFO"))
+
+    @app.get("/unavailable")
+    def unavailable() -> Response:
+        return Response(status_code=503)
+
+    with TestClient(app) as client:
+        response = client.get("/unavailable")
+
+    logs = parse_logs(capsys.readouterr().out)
+    assert response.status_code == 503
+    assert len(logs) == 1
+    assert logs[0]["status_code"] == 503
+    assert logs[0]["level"] == "error"
