@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from contextlib import ExitStack
 
@@ -17,3 +18,16 @@ def make_client() -> Iterator[MakeClient]:
             return stack.enter_context(TestClient(create_app(settings)))
 
         yield _make_client
+
+
+@pytest.fixture(autouse=True)
+def silence_test_client_logs() -> Iterator[None]:
+    loggers = [logging.getLogger(name) for name in ("httpx2", "httpcore")]
+    previous_levels = [logger.level for logger in loggers]
+    for logger in loggers:
+        logger.setLevel(logging.WARNING)
+    try:
+        yield
+    finally:
+        for logger, level in zip(loggers, previous_levels, strict=True):
+            logger.setLevel(level)
